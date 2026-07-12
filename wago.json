@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wago.sh/schema.json",
+  "dependencies": ["github.com/wago-org/wasi"],
+  "plugins": {
+    "wago-org/wasi": {
+      "capabilities": ["host.environment", "host.imports"]
+    }
+  },
+  "schema": "wago/v1"
+}
