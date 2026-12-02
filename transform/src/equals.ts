@@ -486,10 +486,12 @@ function isAsTestOwnCwd(): boolean {
   return cachedIsAsTestCwd;
 }
 
-function isAsTestInternal(source: Source): boolean {
+export function isAsTestInternal(source: Source): boolean {
   const p = source.normalizedPath;
-  if (/(?:^|\/)as-test\/assembly\/(?!__tests__\/)/.test(p)) return true;
-  if (isAsTestOwnCwd() && /^assembly\/(?!__tests__\/)/.test(p)) return true;
+  if (/(?:^|\/)as-test\/assembly\/(?!(?:__tests__|__fuzz__)\/)/.test(p))
+    return true;
+  if (isAsTestOwnCwd() && /^assembly\/(?!(?:__tests__|__fuzz__)\/)/.test(p))
+    return true;
   return false;
 }
 
@@ -508,7 +510,7 @@ function detectAsTestImportPath(sourceText: string): string | null {
       return modulePath;
     }
     if (
-      /\b(?:describe|test|it|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(
+      /\b(?:describe|testEach|test|it|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(
         specifiers,
       )
     ) {

@@ -11,6 +11,14 @@ export class Channel {
     this.output = output;
     this.buffer = Buffer.alloc(0);
     this.input.on("data", (chunk) => this.onData(chunk));
+    this.input.once("end", () => {
+      // An unfinished magic prefix at EOF was ordinary output. A complete
+      // header with a truncated binary payload belongs to the framing layer.
+      if (this.buffer.length && this.buffer.length < Channel.HEADER_SIZE) {
+        this.onPassthrough(this.buffer);
+      }
+      this.buffer = Buffer.alloc(0);
+    });
   }
   send(type, payload) {
     const body = payload ?? Buffer.alloc(0);
@@ -25,12 +33,20 @@ export class Channel {
     this.send(type, json);
   }
   onData(chunk) {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
+    this.buffer = this.buffer.length
+      ? Buffer.concat([this.buffer, chunk])
+      : chunk;
     while (true) {
       if (this.buffer.length === 0) return;
       const idx = this.buffer.indexOf(Channel.MAGIC);
       if (idx === -1) {
-        const keep = Math.min(this.buffer.length, Channel.MAGIC_PREFIX_MAX);
+        let keep = Math.min(this.buffer.length, Channel.MAGIC_PREFIX_MAX);
+        while (
+          keep &&
+          !this.buffer.subarray(-keep).equals(Channel.MAGIC.subarray(0, keep))
+        ) {
+          keep--;
+        }
         const flushLength = this.buffer.length - keep;
         if (flushLength > 0) {
           this.onPassthrough(this.buffer.subarray(0, flushLength));

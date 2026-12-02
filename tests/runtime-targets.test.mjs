@@ -272,7 +272,7 @@ test("coverage gaps group unhit parent scopes before nested points", async () =>
       output,
       /Function\s+assembly\/__tests__\/__tmp_coverage_helper\.ts:5:\d+.*neverCalled/,
     );
-    assert.match(output, /\(\+2 nested uncovered points\)/);
+    assert.match(output, /neverCalled.*never called, 2 points inside/);
     assert.match(
       output,
       /Function\s+assembly\/__tests__\/__tmp_coverage_helper\.ts:11:\d+.*partiallyCovered/,
@@ -457,6 +457,9 @@ test("coverage gaps surface control-flow and assignment kinds", async () => {
         "--no-parallel",
         "--enable",
         "coverage",
+        // try-as rewrites throw statements, which this fixture inspects directly.
+        "--disable",
+        "try-as",
         "--show-coverage=all",
       ],
       {},
@@ -465,7 +468,7 @@ test("coverage gaps surface control-flow and assignment kinds", async () => {
     assert.equal(result.code, 0, output);
     assert.match(
       output,
-      /IfBranch\s+assembly\/__tests__\/__tmp_coverage_kinds_helper\.ts:8:\d+.*if \(flag\) return 1;/,
+      /IfBranch \(true\)\s+assembly\/__tests__\/__tmp_coverage_kinds_helper\.ts:8:\d+.*if \(flag\) return 1;/,
     );
     assert.match(
       output,

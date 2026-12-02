@@ -4,7 +4,7 @@ import { CoverageTransform } from "./coverage.js";
 import { MockTransform } from "./mock.js";
 import { LocationTransform } from "./location.js";
 import { LogTransform } from "./log.js";
-import { EqualsTransform } from "./equals.js";
+import { EqualsTransform, isAsTestInternal } from "./equals.js";
 import { isStdlib } from "./util.js";
 import { NodeKind } from "./types.js";
 export default class Transformer extends Transform {
@@ -50,7 +50,8 @@ export default class Transformer extends Transform {
                 Node.createVariableDeclaration(Node.createIdentifierExpression("ENTRY_FILE", source.range), null, 8, null, Node.createStringLiteralExpression(entryFile + ".ts", source.range), source.range),
             ], source.range);
             source.statements.unshift(node);
-            mock.visit(source);
+            if (!isAsTestInternal(source))
+                mock.visit(source);
             if (coverage) {
                 coverage.visit(source);
             }
@@ -140,7 +141,7 @@ function analyzeSourceText(sourceText) {
         ? new RegExp(`\\b${escapeRegex(runAlias)}\\s*\\(`).test(text)
         : false;
     return {
-        hasSuiteCalls: /\b(?:x?describe|x?test|x?it|x?only|todo|x?fuzz)\s*\(/.test(text),
+        hasSuiteCalls: /\b(?:x?describe|testEach|x?test|x?it|x?only|todo|x?fuzz)\s*\(/.test(text),
         hasRunCall,
         runImportPath,
         hasMockCalls: /\b(?:mockFn|unmockFn|mockImport|unmockImport)\s*\(/.test(text),
@@ -174,7 +175,7 @@ function detectRunAlias(text) {
     return null;
 }
 function looksLikeAsTestImport(specifiers) {
-    return /\b(?:x?describe|x?test|x?it|x?only|todo|x?fuzz|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(specifiers);
+    return /\b(?:x?describe|testEach|x?test|x?it|x?only|todo|x?fuzz|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(specifiers);
 }
 function stripComments(sourceText) {
     return sourceText.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

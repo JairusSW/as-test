@@ -235,14 +235,37 @@ function cloneSelectedSuites(suites, selected, file, modeName) {
       file,
       modeName,
     );
-    const keep =
-      selected.has(String(suite.path ?? "")) || selectedChildren.length > 0;
-    if (!keep) continue;
+    const direct = selected.has(String(suite.path ?? ""));
+    if (!direct && !selectedChildren.length) continue;
+    // A batch is selected as a unit, including its retained examples. A
+    // selected example by itself needs only the ancestor as a container.
+    const whole = direct && (suite.summarized || !childSuites.length);
+    const children = whole ? childSuites : selectedChildren;
+    const tests = direct ? (suite.tests ?? []) : [];
+    let verdict = "none";
+    if (whole) {
+      verdict = normalizeVerdict(suite.verdict);
+    } else {
+      for (const test of tests)
+        verdict = mergeVerdict(verdict, normalizeVerdict(test.verdict));
+      for (const child of children)
+        verdict = mergeVerdict(verdict, normalizeVerdict(child.verdict));
+      if (
+        direct &&
+        verdict === "none" &&
+        ["test", "it", "only"].includes(suite.kind)
+      )
+        verdict = "ok";
+    }
     out.push({
       ...suite,
       file,
       modeName,
-      suites: selectedChildren,
+      suites: children,
+      tests,
+      logs: direct ? suite.logs : [],
+      summarized: direct ? suite.summarized : undefined,
+      verdict,
     });
   }
   return out;
@@ -259,8 +282,7 @@ function buildSuiteReproCommand(file, suitePath, modeName) {
     modeName && modeName != "default" ? ` --mode ${modeName}` : "";
   return `ast run ${file}${modeArg} --suite ${suitePath}`;
 }
-function collectReadableFailures(suites, file, pathParts) {
-  const out = [];
+function collectReadableFailures(suites, file, pathParts, out = []) {
   for (const suite of suites) {
     const suiteAny = suite;
     const nextPath = [...pathParts, String(suiteAny.description ?? "unknown")];
@@ -280,12 +302,11 @@ function collectReadableFailures(suites, file, pathParts) {
       });
     }
     const childSuites = Array.isArray(suiteAny.suites) ? suiteAny.suites : [];
-    out.push(...collectReadableFailures(childSuites, file, nextPath));
+    collectReadableFailures(childSuites, file, nextPath, out);
   }
   return out;
 }
-function collectReadableLogs(suites) {
-  const out = [];
+function collectReadableLogs(suites, out = []) {
   for (const suite of suites) {
     const suiteAny = suite;
     const logs = Array.isArray(suiteAny.logs) ? suiteAny.logs : [];
@@ -294,7 +315,7 @@ function collectReadableLogs(suites) {
       if (value.length) out.push(value);
     }
     const childSuites = Array.isArray(suiteAny.suites) ? suiteAny.suites : [];
-    out.push(...collectReadableLogs(childSuites));
+    collectReadableLogs(childSuites, out);
   }
   return out;
 }
@@ -346,7 +367,9 @@ export function resetCollectedLogs() {
 function recordModeLogs(modeLabel, groups) {
   for (const group of groups) {
     const lines = [];
-    for (const entry of group.entries) lines.push(...entry.lines);
+    for (const entry of group.entries) {
+      for (const line of entry.lines) lines.push(line);
+    }
     if (!lines.length) continue;
     let byMode = collectedLogsBySpec.get(group.file);
     if (!byMode) {
@@ -818,7 +841,7 @@ export async function run(
     applyConfiguredFileTotalToStats(stats, options.fileSummaryTotal);
   }
   const tryAsEnabled =
-    (config.features ?? []).includes("try-as") || flags.tryAs === true;
+    flags.tryAs ?? (config.features ?? []).includes("try-as");
   const coverageSummary = collectCoverageSummary(
     reports,
     coverageEnabled,
@@ -2915,6 +2938,15 @@ function readFileReport(stats, fileReport) {
 function readSuite(stats, suite, file, modeName, runCommand, buildCommand) {
   const suiteAny = suite;
   let verdict = normalizeVerdict(suiteAny.verdict);
+  const summarized = suiteAny.summarized;
+  if (summarized) {
+    stats.failedSuites += summarized.failedCases;
+    stats.failedTests += summarized.failedTests;
+    stats.passedSuites += summarized.passedCases;
+    stats.skippedSuites += summarized.skippedCases;
+    stats.passedTests += summarized.passedTests;
+    stats.skippedTests += summarized.skippedTests;
+  }
   const time = suiteAny.time;
   const start = Number(time?.start ?? 0);
   const end = Number(time?.end ?? 0);

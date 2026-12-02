@@ -1,4 +1,4 @@
-import { Suite } from "./src/suite";
+import { IndexedCases, Suite } from "./src/suite";
 import { Expectation } from "./src/expectation";
 import {
   __COVER,
@@ -73,7 +73,7 @@ export let after_each_callback: (() => void) | null = null;
 // like `describe`. A caller-supplied list overrides this.
 export let before_each_kinds: string[] | null = null;
 export let after_each_kinds: string[] | null = null;
-let __test_options!: RunOptions;
+let __test_options: RunOptions = new RunOptions();
 
 /**
  * Creates a test group containing multiple test cases.
@@ -91,6 +91,17 @@ let __test_options!: RunOptions;
  */
 export function describe(description: string, callback: () => void): void {
   registerSuite(description, callback, "describe");
+}
+
+/** Runs indexed cases one at a time and summarizes successful cases in the report. */
+export function testEach(
+  description: string,
+  count: i32,
+  callback: (index: i32) => void,
+): void {
+  if (count < 0) throw new RangeError("testEach count must be non-negative");
+  const suite = registerSuite(description, (): void => {}, "each");
+  suite.indexed = new IndexedCases(count, callback);
 }
 
 /**
@@ -214,8 +225,10 @@ export function expect<T>(
   message: string = "",
   location: string = "",
 ): Expectation<T> {
-  const test = new Expectation<T>(value, message, snapshotKey(), location);
-  resolveExpectationSuite().addExpectation(test);
+  const test = new Expectation<T>(value, message, "", location, current_suite);
+  // Fuzzers record their own per-iteration verdict and failure details.
+  // @ts-ignore: compile-time feature flag
+  if (!isDefined(AS_TEST_FUZZ)) resolveExpectationSuite().addExpectation(test);
 
   return test;
 }
@@ -398,13 +411,32 @@ export function run(options: RunOptions = new RunOptions()): void {
   const hasTopLevelOnly = containsOnlySuites(entrySuites);
   sendFileStart(FILE);
   time.start = performance.now();
-  for (let i = 0; i < entrySuites.length; i++) {
-    // @ts-ignore
-    const suite = unchecked(entrySuites[i]);
+  // File hooks run even when an only() filters the registered suites.
+  const suites =
+    before_all_callback || after_all_callback
+      ? entrySuites.slice(0)
+      : entrySuites;
+  if (before_all_callback) {
+    const setup = new Suite("beforeAll", before_all_callback!, "beforeAll");
+    setup.file = FILE;
+    suites.unshift(setup);
+  }
+  if (after_all_callback) {
+    const teardown = new Suite("afterAll", after_all_callback!, "afterAll");
+    teardown.file = FILE;
+    suites.push(teardown);
+  }
+  for (let i = 0; i < suites.length; i++) {
+    const suite = unchecked(suites[i]);
     // @ts-ignore: current_suite is a @global; null between top-level suites
     current_suite = null;
 
-    if (hasTopLevelOnly && suite.kind != "only") {
+    if (
+      hasTopLevelOnly &&
+      suite.kind != "only" &&
+      suite.kind != "beforeAll" &&
+      suite.kind != "afterAll"
+    ) {
       suite.skip();
     } else {
       suite.run();
@@ -424,7 +456,7 @@ export function run(options: RunOptions = new RunOptions()): void {
   sendFileEnd(FILE, fileVerdict, time.format());
   streamCoverage();
   const report = new FileReport();
-  report.suites = entrySuites;
+  report.suites = suites;
   sendReport(report.toJSON());
 }
 
@@ -503,7 +535,7 @@ function registerSuite(
   description: string,
   callback: () => void,
   kind: string,
-): void {
+): Suite {
   const suite = new Suite(description, callback, kind);
   // Callbacks run lazily during the run phase, and `current_suite` is always
   // the suite whose callback is currently executing (the same reference
@@ -513,11 +545,12 @@ function registerSuite(
   const parent = current_suite;
   if (parent !== null) {
     parent.addSuite(suite);
-    return;
+    return suite;
   }
 
   suite.file = FILE;
   entrySuites.push(suite);
+  return suite;
 }
 
 function resolveExpectationSuite(): Suite {
@@ -625,16 +658,17 @@ function serializeSuites(values: Suite[]): string {
   return "[" + parts.join(",") + "]";
 }
 
-function snapshotKey(): string {
-  if (!current_suite) return FILE + "::global";
-  const suite = current_suite!;
+export function snapshotKey(suite: Suite | null): string {
+  if (!suite) return FILE + "::global";
+  if (suite.snapshotPath.length) return suite.snapshotPath;
   const parts = new Array<string>();
   let cursor: Suite | null = suite;
   while (cursor) {
     parts.unshift(cursor.description);
     cursor = cursor.parent;
   }
-  return FILE + "::" + parts.join(" > ");
+  suite.snapshotPath = FILE + "::" + parts.join(" > ");
+  return suite.snapshotPath;
 }
 
 export function nextUnnamedSnapshotKey(baseKey: string): string {

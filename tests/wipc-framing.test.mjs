@@ -4,6 +4,7 @@ import path from "path";
 import { spawn } from "child_process";
 import fs from "fs/promises";
 import { Readable, Writable } from "node:stream";
+import { once } from "node:events";
 import { Channel, MessageType } from "../bin/wipc.js";
 
 const repoRoot = process.cwd();
@@ -50,9 +51,10 @@ async function drive(chunks) {
   };
   process.once("uncaughtException", handler);
   new Probe(input, output);
+  const ended = once(input, "end");
   for (const c of chunks) input.push(c);
   input.push(null);
-  await new Promise((r) => setTimeout(r, 30));
+  await ended;
   process.removeListener("uncaughtException", handler);
 
   return {
@@ -94,6 +96,13 @@ test("magic + oversized length field does not stall or swallow later frames", as
   // The real frame after the collision must still be delivered (lossless resync).
   assert.equal(r.calls.length, 1);
   assert.equal(r.calls[0].kind, "event:warn");
+});
+
+test("passthrough output is complete when the input stream ends", async () => {
+  for (const text of ["ok", "trailing newline\n", "split prefix WI", "WIPC"]) {
+    const result = await drive([Buffer.from(text)]);
+    assert.equal(result.passthrough, text);
+  }
 });
 
 test("a real CALL frame split across two chunks is still parsed", async () => {

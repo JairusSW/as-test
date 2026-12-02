@@ -69,7 +69,7 @@ export class SimpleParser {
 }
 
 const isStdlibRegex =
-  /~lib\/(?:array|arraybuffer|atomics|builtins|crypto|console|compat|dataview|date|diagnostics|error|function|iterator|map|math|number|object|process|reference|regexp|set|staticarray|string|symbol|table|typedarray|vector|rt\/?|bindings\/|shared\/typeinfo)|util\/|uri|polyfills|memory/;
+  /^~lib\/(?:array|arraybuffer|atomics|builtins|crypto|console|compat|dataview|date|diagnostics|error|function|iterator|map|math|memory|number|object|performance|polyfills|process|reference|regexp|set|staticarray|string|symbol|table|typedarray|uri|vector|rt(?:\/.*)?|bindings\/.*|shared\/.*|util\/.*)$/;
 
 export function isStdlib(s: Source | { range: Range }): boolean {
   const source = s instanceof Source ? s : s.range.source;

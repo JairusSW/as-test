@@ -110,7 +110,7 @@ function looksLikeAsTestImport(
   modulePath: string,
 ): boolean {
   if (modulePath === "as-test" || modulePath.endsWith("/as-test")) return true;
-  return /\b(?:describe|test|it|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(
+  return /\b(?:describe|testEach|test|it|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(
     specifiers,
   );
 }

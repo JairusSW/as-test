@@ -84,6 +84,12 @@ function expandShorthands(argv: string[]): string[] {
   });
 }
 
+// A pipeline consumer such as head can finish before the CLI has finished
+// printing. Preserve the command's own verdict when its output pipe closes.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
+
 const _args = expandShorthands(process.argv.slice(2));
 const flags: string[] = [];
 const args: string[] = [];
@@ -224,7 +230,8 @@ if (!args.length) {
     process.exit(1);
   }
 } else {
-  console.log(
+  process.exitCode = 1;
+  console.error(
     chalk.bgRed(" ERROR ") +
       chalk.dim(":") +
       " " +

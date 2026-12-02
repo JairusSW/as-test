@@ -352,11 +352,11 @@ function isAsTestOwnCwd() {
     }
     return cachedIsAsTestCwd;
 }
-function isAsTestInternal(source) {
+export function isAsTestInternal(source) {
     const p = source.normalizedPath;
-    if (/(?:^|\/)as-test\/assembly\/(?!__tests__\/)/.test(p))
+    if (/(?:^|\/)as-test\/assembly\/(?!(?:__tests__|__fuzz__)\/)/.test(p))
         return true;
-    if (isAsTestOwnCwd() && /^assembly\/(?!__tests__\/)/.test(p))
+    if (isAsTestOwnCwd() && /^assembly\/(?!(?:__tests__|__fuzz__)\/)/.test(p))
         return true;
     return false;
 }
@@ -373,7 +373,7 @@ function detectAsTestImportPath(sourceText) {
         if (modulePath === "as-test" || modulePath.endsWith("/as-test")) {
             return modulePath;
         }
-        if (/\b(?:describe|test|it|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(specifiers)) {
+        if (/\b(?:describe|testEach|test|it|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(specifiers)) {
             return modulePath;
         }
     }

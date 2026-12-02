@@ -617,9 +617,9 @@ export class FuzzerResult {
 
   toJSON(): string {
     return (
-      '{"name":"' +
-      this.name +
-      '","runs":' +
+      '{"name":' +
+      escape(this.name) +
+      ',"runs":' +
       this.runs.toString() +
       ',"passed":' +
       this.passed.toString() +
@@ -667,73 +667,48 @@ export class FuzzFailure {
 }
 
 let __fuzz_calls: i32 = 0;
-let __fuzz_returns_bool: bool = false;
-let __fuzz_callback0: (() => usize) | null = null;
-let __fuzz_callback1: ((a: usize) => usize) | null = null;
-let __fuzz_callback2: ((a: usize, b: usize) => usize) | null = null;
-let __fuzz_callback3: ((a: usize, b: usize, c: usize) => usize) | null = null;
+// Generator callbacks cannot capture locals in AssemblyScript. Install the
+// active target for the duration of this synchronous fuzz run and call it
+// through the same Wasm signature that was registered.
+let activeCallback: (() => void) | null = null;
 
-function __fuzz_run0(): usize {
+function recordFalseReturn(): void {
+  failFuzzIteration("return", "false", "true", "fuzz callback returned false");
+}
+
+function runFuzz0<R>(): R {
   __fuzz_calls++;
-  const callback = __fuzz_callback0;
-  if (callback == null) panic();
+  const callback = changetype<() => R>(activeCallback);
+  if (isVoid<R>()) return callback();
   const result = callback();
-  if (__fuzz_returns_bool && result == 0) {
-    failFuzzIteration(
-      "return",
-      "false",
-      "true",
-      "fuzz callback returned false",
-    );
-  }
+  if (!result) recordFalseReturn();
   return result;
 }
 
-function __fuzz_run1(a: usize): usize {
+function runFuzz1<A, R>(a: A): R {
   __fuzz_calls++;
-  const callback = __fuzz_callback1;
-  if (callback == null) panic();
+  const callback = changetype<(a: A) => R>(activeCallback);
+  if (isVoid<R>()) return callback(a);
   const result = callback(a);
-  if (__fuzz_returns_bool && result == 0) {
-    failFuzzIteration(
-      "return",
-      "false",
-      "true",
-      "fuzz callback returned false",
-    );
-  }
+  if (!result) recordFalseReturn();
   return result;
 }
 
-function __fuzz_run2(a: usize, b: usize): usize {
+function runFuzz2<A, B, R>(a: A, b: B): R {
   __fuzz_calls++;
-  const callback = __fuzz_callback2;
-  if (callback == null) panic();
+  const callback = changetype<(a: A, b: B) => R>(activeCallback);
+  if (isVoid<R>()) return callback(a, b);
   const result = callback(a, b);
-  if (__fuzz_returns_bool && result == 0) {
-    failFuzzIteration(
-      "return",
-      "false",
-      "true",
-      "fuzz callback returned false",
-    );
-  }
+  if (!result) recordFalseReturn();
   return result;
 }
 
-function __fuzz_run3(a: usize, b: usize, c: usize): usize {
+function runFuzz3<A, B, C, R>(a: A, b: B, c: C): R {
   __fuzz_calls++;
-  const callback = __fuzz_callback3;
-  if (callback == null) panic();
+  const callback = changetype<(a: A, b: B, c: C) => R>(activeCallback);
+  if (isVoid<R>()) return callback(a, b, c);
   const result = callback(a, b, c);
-  if (__fuzz_returns_bool && result == 0) {
-    failFuzzIteration(
-      "return",
-      "false",
-      "true",
-      "fuzz callback returned false",
-    );
-  }
+  if (!result) recordFalseReturn();
   return result;
 }
 
@@ -761,6 +736,7 @@ function recordResult(result: FuzzerResult, run: i32, seed: u64): void {
       result.failureRight = __as_test_fuzz_failure_right;
       result.failureMessage = __as_test_fuzz_failure_message;
     }
+    if (result.failures.length >= 32) return;
     const failure = new FuzzFailure();
     failure.run = run;
     failure.seed = seed;
@@ -773,7 +749,6 @@ function recordResult(result: FuzzerResult, run: i32, seed: u64): void {
 
 export class Fuzzer0<R> extends FuzzerBase {
   private generator: ((seed: FuzzSeed, run: () => R) => void) | null = null;
-  private returnsBool: bool;
 
   constructor(
     name: string,
@@ -782,7 +757,6 @@ export class Fuzzer0<R> extends FuzzerBase {
     operations: i32 = 0,
   ) {
     super(name, skipped, operations);
-    this.returnsBool = !isVoid<R>();
   }
 
   generate<T extends Function>(generator: T, operations: i32 = 0): this {
@@ -805,16 +779,15 @@ export class Fuzzer0<R> extends FuzzerBase {
     if (this.skipped) return createSkippedResult(this.name);
     const result = createResult(this.name, runs);
     const seed = new FuzzSeed(seedBase);
-    __fuzz_callback0 = changetype<() => usize>(this.callback);
-    __fuzz_returns_bool = this.returnsBool;
+    activeCallback = changetype<() => void>(this.callback);
     for (let i = 0; i < runs; i++) {
       prepareFuzzIteration();
       __fuzz_calls = 0;
       seed.reseed(seedBase + <u64>i);
       if (this.generator) {
-        this.generator(seed, changetype<() => R>(__fuzz_run0));
+        this.generator(seed, (): R => runFuzz0<R>());
       } else {
-        __fuzz_run0();
+        runFuzz0<R>();
       }
       if (__fuzz_calls != 1) {
         failFuzzIteration(
@@ -826,7 +799,7 @@ export class Fuzzer0<R> extends FuzzerBase {
       }
       recordResult(result, i, seedBase + <u64>i);
     }
-    __fuzz_callback0 = null;
+    activeCallback = null;
     result.timeEnd = performance.now();
     return result;
   }
@@ -834,7 +807,6 @@ export class Fuzzer0<R> extends FuzzerBase {
 
 export class Fuzzer1<A, R> extends FuzzerBase {
   private generator: ((seed: FuzzSeed, run: (a: A) => R) => void) | null = null;
-  private returnsBool: bool;
 
   constructor(
     name: string,
@@ -843,7 +815,6 @@ export class Fuzzer1<A, R> extends FuzzerBase {
     operations: i32 = 0,
   ) {
     super(name, skipped, operations);
-    this.returnsBool = !isVoid<R>();
   }
 
   generate<T extends Function>(generator: T, operations: i32 = 0): this {
@@ -866,8 +837,7 @@ export class Fuzzer1<A, R> extends FuzzerBase {
     if (this.skipped) return createSkippedResult(this.name);
     const result = createResult(this.name, runs);
     const seed = new FuzzSeed(seedBase);
-    __fuzz_callback1 = changetype<(a: usize) => usize>(this.callback);
-    __fuzz_returns_bool = this.returnsBool;
+    activeCallback = changetype<() => void>(this.callback);
     for (let i = 0; i < runs; i++) {
       prepareFuzzIteration();
       __fuzz_calls = 0;
@@ -882,7 +852,7 @@ export class Fuzzer1<A, R> extends FuzzerBase {
       } else {
         this.generator(seed, (a: A): R => {
           __as_test_fuzz_input = "[" + stringify<A>(a) + "]";
-          return changetype<(a: A) => R>(__fuzz_run1)(a);
+          return runFuzz1<A, R>(a);
         });
       }
       if (__fuzz_calls != 1) {
@@ -895,7 +865,7 @@ export class Fuzzer1<A, R> extends FuzzerBase {
       }
       recordResult(result, i, seedBase + <u64>i);
     }
-    __fuzz_callback1 = null;
+    activeCallback = null;
     result.timeEnd = performance.now();
     return result;
   }
@@ -904,7 +874,6 @@ export class Fuzzer1<A, R> extends FuzzerBase {
 export class Fuzzer2<A, B, R> extends FuzzerBase {
   private generator: ((seed: FuzzSeed, run: (a: A, b: B) => R) => void) | null =
     null;
-  private returnsBool: bool;
 
   constructor(
     name: string,
@@ -913,7 +882,6 @@ export class Fuzzer2<A, B, R> extends FuzzerBase {
     operations: i32 = 0,
   ) {
     super(name, skipped, operations);
-    this.returnsBool = !isVoid<R>();
   }
 
   generate<T extends Function>(generator: T, operations: i32 = 0): this {
@@ -936,8 +904,7 @@ export class Fuzzer2<A, B, R> extends FuzzerBase {
     if (this.skipped) return createSkippedResult(this.name);
     const result = createResult(this.name, runs);
     const seed = new FuzzSeed(seedBase);
-    __fuzz_callback2 = changetype<(a: usize, b: usize) => usize>(this.callback);
-    __fuzz_returns_bool = this.returnsBool;
+    activeCallback = changetype<() => void>(this.callback);
     for (let i = 0; i < runs; i++) {
       prepareFuzzIteration();
       __fuzz_calls = 0;
@@ -953,7 +920,7 @@ export class Fuzzer2<A, B, R> extends FuzzerBase {
         this.generator(seed, (a: A, b: B): R => {
           __as_test_fuzz_input =
             "[" + stringify<A>(a) + "," + stringify<B>(b) + "]";
-          return changetype<(a: A, b: B) => R>(__fuzz_run2)(a, b);
+          return runFuzz2<A, B, R>(a, b);
         });
       }
       if (__fuzz_calls != 1) {
@@ -966,7 +933,7 @@ export class Fuzzer2<A, B, R> extends FuzzerBase {
       }
       recordResult(result, i, seedBase + <u64>i);
     }
-    __fuzz_callback2 = null;
+    activeCallback = null;
     result.timeEnd = performance.now();
     return result;
   }
@@ -974,7 +941,6 @@ export class Fuzzer2<A, B, R> extends FuzzerBase {
 
 export class Fuzzer3<A, B, C, R> extends FuzzerBase {
   private generator: usize = 0;
-  private returnsBool: bool;
 
   constructor(
     name: string,
@@ -983,7 +949,6 @@ export class Fuzzer3<A, B, C, R> extends FuzzerBase {
     operations: i32 = 0,
   ) {
     super(name, skipped, operations);
-    this.returnsBool = !isVoid<R>();
   }
 
   generate<T extends Function>(generator: T, operations: i32 = 0): this {
@@ -1005,10 +970,7 @@ export class Fuzzer3<A, B, C, R> extends FuzzerBase {
     if (this.skipped) return createSkippedResult(this.name);
     const result = createResult(this.name, runs);
     const seed = new FuzzSeed(seedBase);
-    __fuzz_callback3 = changetype<(a: usize, b: usize, c: usize) => usize>(
-      this.callback,
-    );
-    __fuzz_returns_bool = this.returnsBool;
+    activeCallback = changetype<() => void>(this.callback);
     for (let i = 0; i < runs; i++) {
       prepareFuzzIteration();
       __fuzz_calls = 0;
@@ -1032,7 +994,7 @@ export class Fuzzer3<A, B, C, R> extends FuzzerBase {
             "," +
             stringify<C>(c) +
             "]";
-          return changetype<(a: A, b: B, c: C) => R>(__fuzz_run3)(a, b, c);
+          return runFuzz3<A, B, C, R>(a, b, c);
         });
       }
       if (__fuzz_calls != 1) {
@@ -1045,7 +1007,7 @@ export class Fuzzer3<A, B, C, R> extends FuzzerBase {
       }
       recordResult(result, i, seedBase + <u64>i);
     }
-    __fuzz_callback3 = null;
+    activeCallback = null;
     result.timeEnd = performance.now();
     return result;
   }
@@ -1057,46 +1019,54 @@ export function createFuzzer<T extends Function>(
   skipped: bool = false,
   operations: i32 = 0,
 ): FuzzerBase {
-  const length = callback.length;
-  if (length == 0) {
-    return new Fuzzer0<usize>(
+  if (lengthof<T>() == 0) {
+    return new Fuzzer0<returnof<T>>(
       name,
-      changetype<() => usize>(callback),
+      changetype<() => returnof<T>>(callback),
       skipped,
       operations,
     );
   }
-  if (length == 1) {
-    return new Fuzzer1<usize, usize>(
-      name,
-      changetype<(a: usize) => usize>(callback),
-      skipped,
-      operations,
-    );
-  }
-  if (length == 2) {
-    return new Fuzzer2<usize, usize, usize>(
-      name,
-      changetype<(a: usize, b: usize) => usize>(callback),
-      skipped,
-      operations,
-    );
-  }
-  if (length == 3) {
-    return new Fuzzer3<usize, usize, usize, usize>(
-      name,
-      changetype<(a: usize, b: usize, c: usize) => usize>(callback),
-      skipped,
-      operations,
-    );
-  }
-  panic();
-  return new Fuzzer0<usize>(
-    name,
-    changetype<() => usize>(callback),
-    skipped,
-    operations,
-  );
+  if (lengthof<T>() == 1)
+    return createFuzzer1(callback, callback, name, skipped, operations);
+  if (lengthof<T>() == 2)
+    return createFuzzer2(callback, callback, name, skipped, operations);
+  if (lengthof<T>() == 3)
+    return createFuzzer3(callback, callback, name, skipped, operations);
+  ERROR("fuzz callbacks support up to three arguments");
+  unreachable();
+}
+
+// Infer the parameter types from the callback signature. Inferring the return
+// separately from T also works for void, which asc cannot infer as a free R.
+function createFuzzer1<T extends Function, A>(
+  _type: T,
+  callback: (a: A) => returnof<T>,
+  name: string,
+  skipped: bool,
+  operations: i32,
+): FuzzerBase {
+  return new Fuzzer1<A, returnof<T>>(name, callback, skipped, operations);
+}
+
+function createFuzzer2<T extends Function, A, B>(
+  _type: T,
+  callback: (a: A, b: B) => returnof<T>,
+  name: string,
+  skipped: bool,
+  operations: i32,
+): FuzzerBase {
+  return new Fuzzer2<A, B, returnof<T>>(name, callback, skipped, operations);
+}
+
+function createFuzzer3<T extends Function, A, B, C>(
+  _type: T,
+  callback: (a: A, b: B, c: C) => returnof<T>,
+  name: string,
+  skipped: bool,
+  operations: i32,
+): FuzzerBase {
+  return new Fuzzer3<A, B, C, returnof<T>>(name, callback, skipped, operations);
 }
 
 function buildAlphabet(options: StringOptions): i32[] {
@@ -1205,11 +1175,9 @@ function panic(): void {
 function serializeFuzzFailures(values: FuzzFailure[]): string {
   if (!values.length) return "[]";
 
-  let out = "[";
+  const parts = new Array<string>(values.length);
   for (let i = 0; i < values.length; i++) {
-    if (i) out += ",";
-    out += unchecked(values[i]).toJSON();
+    unchecked((parts[i] = unchecked(values[i]).toJSON()));
   }
-  out += "]";
-  return out;
+  return "[" + parts.join(",") + "]";
 }

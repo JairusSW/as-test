@@ -452,6 +452,13 @@ function renderFailedFuzzers(results) {
         console.log(chalk.dim(`Repro: ${fuzzerRepro}`));
         console.log(chalk.dim(`Seed: ${modeResult.seed}`));
         if (fuzzer.failures?.length) {
+          if (fuzzer.failures.length < fuzzer.failed) {
+            console.log(
+              chalk.dim(
+                `Showing the first ${fuzzer.failures.length} of ${fuzzer.failed} failed iterations.`,
+              ),
+            );
+          }
           console.log(
             chalk.dim(`Failing seeds: ${formatFailingSeeds(fuzzer)}`),
           );
@@ -1108,9 +1115,11 @@ function renderCoveragePointTree(
     childrenByParent,
   );
   if (!point.executed) {
-    // Uncovered Function/Method: collapse all children — every point inside is
-    // trivially dead since the function was never called. Show the count inline.
-    if (point.type === "Function" || point.type === "Method") {
+    // In the collapsed view an uncalled function summarizes its entire body.
+    if (
+      !expandNested &&
+      (point.type === "Function" || point.type === "Method")
+    ) {
       renderCoverageGapLine(
         point,
         layout,
@@ -1118,7 +1127,7 @@ function renderCoveragePointTree(
         isLast,
         nestedUncoveredCount,
       );
-      return 0;
+      return nestedUncoveredCount;
     }
     renderCoverageGapLine(point, layout, ancestorHasNext, isLast);
     if (nestedUncoveredCount > 0) {
