@@ -1,0 +1,8 @@
+{
+  "plugins": {
+    "wago-org/wasi": {
+      "requiredCapabilities": ["host.environment", "host.imports"],
+      "grantedCapabilities": ["host.environment", "host.imports"]
+    }
+  }
+}

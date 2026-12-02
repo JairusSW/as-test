@@ -29,3 +29,4 @@ jobs:
       - run: bun run build
       - run: bun run test:ci
       - run: bun run test:integration
+      - run: bun run test:scale

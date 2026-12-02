@@ -89,3 +89,28 @@ test("a bare selector resolves to the shallowest match when depths differ", () =
   const result = select(suites, ["target"]);
   assert.ok(collectPaths(result).includes("target"));
 });
+
+test("a selected branch excludes unrelated failures and logs on ancestors", () => {
+  const tree = [
+    {
+      description: "outer",
+      kind: "describe",
+      verdict: "fail",
+      tests: [{ verdict: "fail" }],
+      logs: [{ text: "outer log" }],
+      suites: [
+        {
+          description: "leaf",
+          kind: "test",
+          verdict: "ok",
+          tests: [{ verdict: "ok" }],
+        },
+      ],
+    },
+  ];
+  const [outer] = select(tree, ["leaf"]);
+  assert.deepEqual(outer.tests, []);
+  assert.deepEqual(outer.logs, []);
+  assert.equal(outer.verdict, "ok");
+  assert.equal(outer.suites[0].tests.length, 1);
+});

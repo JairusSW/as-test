@@ -15,7 +15,7 @@ import { CoverageTransform } from "./coverage.js";
 import { MockTransform } from "./mock.js";
 import { LocationTransform } from "./location.js";
 import { LogTransform } from "./log.js";
-import { EqualsTransform } from "./equals.js";
+import { EqualsTransform, isAsTestInternal } from "./equals.js";
 import { isStdlib } from "./util.js";
 import { NodeKind } from "./types.js";
 
@@ -88,7 +88,7 @@ export default class Transformer extends Transform {
       );
       source.statements.unshift(node);
 
-      mock.visit(source);
+      if (!isAsTestInternal(source)) mock.visit(source);
       if (coverage) {
         coverage.visit(source);
       }
@@ -215,9 +215,10 @@ function analyzeSourceText(sourceText: string): SourceInfo {
     // calls too: a file whose only suites are skipped still needs `run()`
     // injected so it reports itself as skipped instead of emitting no frames
     // (which the CLI would otherwise see as a runtime crash).
-    hasSuiteCalls: /\b(?:x?describe|x?test|x?it|x?only|todo|x?fuzz)\s*\(/.test(
-      text,
-    ),
+    hasSuiteCalls:
+      /\b(?:x?describe|testEach|x?test|x?it|x?only|todo|x?fuzz)\s*\(/.test(
+        text,
+      ),
     hasRunCall,
     runImportPath,
     hasMockCalls: /\b(?:mockFn|unmockFn|mockImport|unmockImport)\s*\(/.test(
@@ -257,7 +258,7 @@ function detectRunAlias(text: string): string | null {
 }
 
 function looksLikeAsTestImport(specifiers: string): boolean {
-  return /\b(?:x?describe|x?test|x?it|x?only|todo|x?fuzz|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(
+  return /\b(?:x?describe|testEach|x?test|x?it|x?only|todo|x?fuzz|expect|beforeAll|afterAll|beforeEach|afterEach|mockFn|unmockFn|mockImport|unmockImport|snapshotFn|log|run)\b/.test(
     specifiers,
   );
 }

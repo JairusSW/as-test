@@ -91,6 +91,36 @@ npx ast run math --suite math/adds-numbers
 
 You do not need to learn every CLI flag to get started. Most projects can begin with `npx ast test`, then add more configuration only when they need it.
 
+### Running millions of cases
+
+Use `testEach(name, count, callback)` for a large input range. The callback receives
+each index from zero through `count - 1` in order. Use ordinary matchers and
+`beforeEach` / `afterEach` hooks inside the same spec.
+
+```ts
+import { expect, testEach } from "as-test";
+
+testEach("byte packing", 2_000_000, (index: i32) => {
+  const low = index & 0xff;
+  const high = index >>> 8;
+  expect((high << 8) | low).toBe(index);
+});
+```
+
+The CLI counts every case as a suite and every `expect` as a test. Register file-wide `beforeAll` and
+`afterAll` callbacks at the top level. They can make assertions and run once
+per file, including focused runs. Each batch
+retains the first 32 failed cases with their zero-based indices and summarizes
+the rest. Cases with logs or nested suites always keep their full reports, so
+memory use grows with that detail. To inspect a retained failure, pass its
+path, for example `--suite byte-packing/17`. Suite selection filters the report
+after execution.
+
+From this repository, run `npm run test:scale` to exercise two million cases
+per runtime on Node bindings and Node WASI. The fixture checks execution order
+and requires WebAssembly linear memory to stay below 16 MiB. The same command
+checks two million failing indexed cases and four million fuzz iterations.
+
 ## Mocking
 
 Mocking is supported, but the idea is to use it sparingly.
@@ -426,7 +456,7 @@ If you used `npx ast init` with a fuzzer example, the config is already there. O
 
 By default, each fuzz run campaign picks a new random base seed. Pin a seed with `--seed <n>` (or `--fuzz-seed <n>` on `ast test`) when you want deterministic replay.
 
-When a fuzzer fails, `as-test` now prints the exact failing seeds and one-run repro commands such as `ast fuzz ... --seed <seed+n> --runs 1`. Crash records in `.as-test/crashes` also include the captured inputs passed to `run(...)`, which helps when the generator itself has side effects.
+When a fuzzer fails, `as-test` now counts all failed iterations and prints exact seeds for the first 32 failures with one-run repro commands such as `ast fuzz ... --seed <seed+n> --runs 1`. Crash records in `.as-test/crashes` also include the captured inputs passed to `run(...)`, which helps when the generator itself has side effects.
 
 Run only fuzzers:
 
@@ -462,9 +492,9 @@ You can view the full license using the following link: [License](./LICENSE)
 
 ## Contact
 
-Please send all issues to [GitHub Issues](https://github.com/JairusSW/json-as/issues) and to converse, please send me an email at [me@jairus.dev](mailto:me@jairus.dev)
+Please send all issues to [GitHub Issues](https://github.com/JairusSW/as-test/issues) and to converse, please send me an email at [me@jairus.dev](mailto:me@jairus.dev)
 
 - **Email:** Send me inquiries, questions, or requests at [me@jairus.dev](mailto:me@jairus.dev)
-- **GitHub:** Visit the official GitHub repository [Here](https://github.com/JairusSW/json-as)
+- **GitHub:** Visit the official GitHub repository [Here](https://github.com/JairusSW/as-test)
 - **Website:** Visit my official website at [jairus.dev](https://jairus.dev/)
 - **Discord:** Contact me at [My Discord](https://discord.com/users/600700584038760448) or on the [AssemblyScript Discord Server](https://discord.gg/assemblyscript/)

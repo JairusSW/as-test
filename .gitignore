@@ -23,3 +23,4 @@ as-tral
 .npm-cache/
 .codex
 # Include essential as-test artifacts
+.wago/

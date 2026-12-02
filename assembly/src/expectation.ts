@@ -1,6 +1,8 @@
 import { visualize } from "../util/helpers";
+import { failFuzzIteration } from "./fuzz";
+import { IndexedCases, Suite } from "./suite";
 import { Tests } from "./tests";
-import { namedSnapshotKey, nextUnnamedSnapshotKey } from "..";
+import { namedSnapshotKey, nextUnnamedSnapshotKey, snapshotKey } from "..";
 import {
   sendAssertionFailure,
   sendWarning,
@@ -60,6 +62,7 @@ export class Expectation<T> extends Tests {
     message: string = "",
     snapshotKey: string = "",
     location: string = "",
+    private owner: Suite | null = null,
   ) {
     super();
     this._left = left;
@@ -67,6 +70,12 @@ export class Expectation<T> extends Tests {
     this._snapshotKey = snapshotKey;
     this._location = location;
     this.location = location;
+  }
+
+  private key(): string {
+    return this._snapshotKey.length
+      ? this._snapshotKey
+      : snapshotKey(this.owner);
   }
 
   get not(): Expectation<T> {
@@ -122,6 +131,7 @@ export class Expectation<T> extends Tests {
     message: string = "",
   ): void {
     if (this._skip) {
+      if (this.verdict == "fail") return;
       this.verdict = "skip";
       this.instr = instr;
       this.left = left;
@@ -144,27 +154,17 @@ export class Expectation<T> extends Tests {
       this.message = isFail ? resolvedMessage : "";
     }
     if (isFail) {
-      sendAssertionFailure(
-        this._snapshotKey,
-        instr,
-        left,
-        right,
-        resolvedMessage,
-      );
-      // @ts-ignore
+      // @ts-ignore: fuzz runs return aggregate failures in their final report.
       if (isDefined(AS_TEST_FUZZ)) {
-        // @ts-ignore
-        __as_test_fuzz_failed = true;
-        // @ts-ignore
-        if (!__as_test_fuzz_failure_instr.length) {
-          // @ts-ignore
-          __as_test_fuzz_failure_instr = instr;
-          // @ts-ignore
-          __as_test_fuzz_failure_left = left;
-          // @ts-ignore
-          __as_test_fuzz_failure_right = right;
-          // @ts-ignore
-          __as_test_fuzz_failure_message = resolvedMessage;
+        failFuzzIteration(instr, left, right, resolvedMessage);
+      } else {
+        const parent = this.owner ? this.owner!.parent : null;
+        const indexed = parent ? parent.indexed : null;
+        if (
+          !indexed ||
+          indexed.detailedFailures < IndexedCases.failureDetailLimit
+        ) {
+          sendAssertionFailure(this.key(), instr, left, right, resolvedMessage);
         }
       }
     }
@@ -538,8 +538,8 @@ export class Expectation<T> extends Tests {
    */
   toMatchSnapshot(name: string = "", message: string = ""): Expectation<T> {
     let key = name.length
-      ? namedSnapshotKey(this._snapshotKey, name)
-      : nextUnnamedSnapshotKey(this._snapshotKey);
+      ? namedSnapshotKey(this.key(), name)
+      : nextUnnamedSnapshotKey(this.key());
 
     const actual = safeStringify<T>(this._left);
     const res = snapshotAssert(key, actual);

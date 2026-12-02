@@ -10,8 +10,10 @@
     "chalk": "^5.6.2",
     "glob": "^13.0.6",
     "minimatch": "^10.2.5",
-    "typer-diff": "^1.1.1",
-    "wipc-js": "^0.1.1"
+    "typer-diff": "^1.1.1"
+  },
+  "peerDependencies": {
+    "assemblyscript": "^0.28.17"
   },
   "devDependencies": {
     "@assemblyscript/wasi-shim": "^0.1.0",
@@ -82,8 +84,9 @@
     "build:lib": "tsc -p ./tsconfig.lib.json",
     "build:transform": "rm -rf ./transform/lib && tsc -p ./transform && prettier -w ./transform/",
     "test": "node ./bin/index.js test --parallel",
+    "test:scale": "node --test tests/scale.mjs",
     "test:integration": "node --test tests/*.test.mjs",
-    "test:modes": "npm run test -- --mode node:bindings,node:bindings:raw,node:bindings:esm,node:wasi,wasmtime,wasmer,wazero,firefox,chromium,webkit,firefox:headless,chromium:headless,webkit:headless",
+    "test:modes": "npm run test -- --mode node:bindings,node:bindings:raw,node:bindings:esm,node:wasi,wasmtime,wasmer,wazero,wago,firefox,chromium,webkit,firefox:headless,chromium:headless,webkit:headless",
     "test:examples": "npm --prefix ./examples run test",
     "test:all": "npm run build && npm run test:modes && npm run test:integration && npm run test:examples",
     "test:ci": "npm run test -- --mode node:bindings,node:wasi,wasmtime",

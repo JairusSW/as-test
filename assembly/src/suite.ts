@@ -8,8 +8,83 @@ import {
   before_each_callback,
   before_each_kinds,
 } from "..";
-import { sendSuiteEnd, sendSuiteStart } from "../util/wipc";
+import { sendSuiteEnd, sendSuiteStart, sendWarning } from "../util/wipc";
 import { escape, stringify } from "./stringify";
+
+export class IndexedCases {
+  static readonly failureDetailLimit: i32 = 32;
+  detailedFailures: i32 = 0;
+  failedCases: i32 = 0;
+  failedTests: i64 = 0;
+  passedCases: i32 = 0;
+  skippedCases: i32 = 0;
+  passedTests: i64 = 0;
+  skippedTests: i64 = 0;
+
+  constructor(
+    public count: i32,
+    public callback: (index: i32) => void,
+  ) {}
+
+  run(parent: Suite): string {
+    let hasFail = false;
+    let hasOk = false;
+    let hasSkip = false;
+    for (let index = 0; index < this.count; index++) {
+      const item = new Suite(index.toString(), parent.callback, "test");
+      parent.addSuite(item);
+      item.run(this.callback, index);
+      if (item.verdict == "fail") hasFail = true;
+      else if (item.verdict == "ok") hasOk = true;
+      else hasSkip = true;
+      // Logs and nested suites carry detail beyond the assertion counters.
+      if (item.suites.length || item.logs.length) continue;
+      if (item.verdict == "fail") {
+        if (this.detailedFailures < IndexedCases.failureDetailLimit) {
+          this.detailedFailures++;
+          continue;
+        }
+        this.failedCases++;
+        if (this.failedCases == 1) {
+          sendWarning(
+            parent.description +
+              ": showing the first 32 failed indexed cases. Additional failures are included in totals.",
+          );
+        }
+      }
+      parent.suites.pop();
+      if (item.verdict == "ok") this.passedCases++;
+      else if (item.verdict == "skip") this.skippedCases++;
+      for (let j = 0; j < item.tests.length; j++) {
+        if (unchecked(item.tests[j]).verdict == "ok") this.passedTests++;
+        else if (unchecked(item.tests[j]).verdict == "fail") this.failedTests++;
+        else this.skippedTests++;
+      }
+    }
+    if (hasFail) return "fail";
+    if (hasOk) return "ok";
+    if (hasSkip) return "skip";
+    return "none";
+  }
+
+  toJSON(): string {
+    return (
+      '{"failedCases":' +
+      this.failedCases.toString() +
+      ',"failedTests":' +
+      this.failedTests.toString() +
+      ',"passedCases":' +
+      this.passedCases.toString() +
+      ',"skippedCases":' +
+      this.skippedCases.toString() +
+      ',"passedTests":' +
+      this.passedTests.toString() +
+      ',"skippedTests":' +
+      this.skippedTests.toString() +
+      "}"
+    );
+  }
+}
 
 export class Suite {
   public file: string = "unknown";
@@ -22,6 +97,9 @@ export class Suite {
   public tests: Tests[] = [];
   public logs: Log[] = [];
   public kind: string;
+
+  public snapshotPath: string = "";
+  public indexed: IndexedCases | null = null;
 
   public parent: Suite | null = null;
 
@@ -53,11 +131,13 @@ export class Suite {
     log.display();
   }
 
-  run(): void {
+  run(indexedCase: ((index: i32) => void) | null = null, index: i32 = 0): void {
     // @ts-ignore: current_suite is a @global, the parent for nested registration
     current_suite = this;
-    this.time.start = performance.now();
-    sendSuiteStart(this.file, this.depth, this.kind, this.description);
+    if (!indexedCase) {
+      this.time.start = performance.now();
+      sendSuiteStart(this.file, this.depth, this.kind, this.description);
+    }
     const isSkippedCase =
       this.kind == "xdescribe" ||
       this.kind == "xtest" ||
@@ -93,7 +173,8 @@ export class Suite {
     ) {
       before_each_callback();
     }
-    this.callback();
+    if (indexedCase) indexedCase(index);
+    else this.callback();
     // @ts-ignore: nullable function import resolved at runtime
     if (
       after_each_callback &&
@@ -101,7 +182,7 @@ export class Suite {
     ) {
       after_each_callback();
     }
-    this.time.end = performance.now();
+    if (!indexedCase) this.time.end = performance.now();
 
     const hasOnlyChildren = this.hasOnlyChildren();
 
@@ -134,24 +215,38 @@ export class Suite {
       }
     }
 
+    const indexed = this.indexed;
+    if (indexed) {
+      const verdict = indexed.run(this);
+      hasFail = hasFail || verdict == "fail";
+      hasOk = hasOk || verdict == "ok";
+      hasSkip = hasSkip || verdict == "skip";
+      this.time.end = performance.now();
+      current_suite = this;
+    }
     if (hasFail) {
       this.verdict = "fail";
     } else if (hasOk) {
       this.verdict = "ok";
     } else if (hasSkip) {
       this.verdict = "skip";
-    } else if (isTestCase) {
+    } else if (
+      isTestCase ||
+      this.kind == "beforeAll" ||
+      this.kind == "afterAll"
+    ) {
       this.verdict = "ok";
     } else {
       this.verdict = "none";
     }
-    sendSuiteEnd(
-      this.file,
-      this.depth,
-      this.kind,
-      this.description,
-      this.verdict,
-    );
+    if (!indexedCase)
+      sendSuiteEnd(
+        this.file,
+        this.depth,
+        this.kind,
+        this.description,
+        this.verdict,
+      );
   }
 
   skip(): void {
@@ -189,6 +284,7 @@ export class Suite {
     out += ',"suites":' + serializeSuites(this.suites);
     out += ',"tests":' + serializeTests(this.tests);
     out += ',"logs":' + serializeLogs(this.logs);
+    if (this.indexed) out += ',"summarized":' + this.indexed!.toJSON();
     out += ',"kind":' + escape(this.kind);
     out += ',"verdict":' + escape(this.verdict);
     out += "}";

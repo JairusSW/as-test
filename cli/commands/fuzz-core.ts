@@ -211,7 +211,7 @@ async function runFuzzTarget(
     chunkTotalBytesExpected: 0,
     chunkFramesReceived: 0,
     chunkBytesReceived: 0,
-    chunks: [] as string[],
+    chunks: [] as Buffer[],
   };
   const captured = captureFrames((type, payload, respond) => {
     if (type == 0x02) {
@@ -239,7 +239,7 @@ async function runFuzzTarget(
         reportStream.chunks = [];
       } else if (kind == "report:end") {
         reportStream.sawChunkEnd = true;
-      } else {
+      } else if (kind === "snapshot:assert" || kind === "coverage:detail") {
         respond("");
       }
       return;
@@ -248,7 +248,7 @@ async function runFuzzTarget(
       if (reportStream.sawChunkStart && !reportStream.sawChunkEnd) {
         reportStream.chunkFramesReceived++;
         reportStream.chunkBytesReceived += payload.length;
-        reportStream.chunks.push(payload.toString("utf8"));
+        reportStream.chunks.push(payload);
       } else {
         try {
           report = JSON.parse(payload.toString("utf8")) as FuzzPayload;
@@ -298,8 +298,14 @@ async function runFuzzTarget(
 
   const passthrough = captured.restore();
   if (reportStream.sawChunkStart) {
-    if (reportStream.sawChunkEnd) {
-      const chunkedPayload = reportStream.chunks.join("");
+    if (
+      reportStream.sawChunkEnd &&
+      reportStream.chunkCountExpected === reportStream.chunkFramesReceived &&
+      reportStream.chunkTotalBytesExpected === reportStream.chunkBytesReceived
+    ) {
+      const chunkedPayload = Buffer.concat(reportStream.chunks).toString(
+        "utf8",
+      );
       try {
         report = JSON.parse(chunkedPayload) as FuzzPayload;
         reportParseError = null;
@@ -349,9 +355,11 @@ async function runFuzzTarget(
   }
 
   const crashFiles: string[] = [];
-  const selectedFuzzers = fuzzerSelectors.length
-    ? filterSelectedFuzzers(report.fuzzers, fuzzerSelectors, file)
-    : report.fuzzers;
+  const selectedFuzzers = filterSelectedFuzzers(
+    report.fuzzers,
+    fuzzerSelectors,
+    file,
+  );
   for (const fuzzer of selectedFuzzers) {
     if (fuzzer.failed <= 0 && fuzzer.crashed <= 0) continue;
     const firstFailureSeed =
@@ -413,6 +421,7 @@ function filterSelectedFuzzers(
     ...fuzzer,
     selector: slugifyFuzzerSelector(fuzzer.name),
   }));
+  if (!selectors.length) return annotated;
   const selected = new Set<string>();
   for (const selector of selectors) {
     const slug = slugifyFuzzerSelector(selector);

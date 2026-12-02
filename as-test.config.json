@@ -123,6 +123,22 @@
         }
       }
     },
+    "wago": {
+      "default": false,
+      "input": [
+        "assembly/__tests__/**/*.spec.ts",
+        "!**/__tmp_*",
+        "!**/unmock.spec.ts"
+      ],
+      "buildOptions": {
+        "target": "wasi"
+      },
+      "runOptions": {
+        "runtime": {
+          "cmd": "wago run --no-reg-abi <file>"
+        }
+      }
+    },
     "firefox": {
       "default": false,
       "buildOptions": {

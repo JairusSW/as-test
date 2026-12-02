@@ -7,10 +7,11 @@ import { spawn } from "child_process";
 
 const repoRoot = process.cwd();
 
-test("packed as-test compiles from a clean consumer without extra AssemblyScript deps", async () => {
+test("packed as-test compiles from a clean consumer without extra AssemblyScript deps", async (t) => {
   const tempDir = await fs.mkdtemp(
     path.join(os.tmpdir(), "as-test-package-surface-"),
   );
+  t.after(() => fs.rm(tempDir, { recursive: true, force: true }));
   const cacheDir = path.join(tempDir, "npm-cache");
   const consumerDir = path.join(tempDir, "consumer");
   await fs.mkdir(path.join(consumerDir, "assembly"), { recursive: true });
@@ -35,17 +36,17 @@ test("packed as-test compiles from a clean consumer without extra AssemblyScript
     path.join(repoRoot, "node_modules", "assemblyscript"),
     path.join(consumerDir, "node_modules", "assemblyscript"),
   );
-  await fs.symlink(
-    path.join(repoRoot, "node_modules", "json-as"),
-    path.join(consumerDir, "node_modules", "json-as"),
-  );
 
-  const pack = await run("npm", ["pack", "--json", "--cache", cacheDir], {
-    cwd: repoRoot,
-  });
+  const pack = await run(
+    "npm",
+    ["pack", "--json", "--cache", cacheDir, "--pack-destination", tempDir],
+    {
+      cwd: repoRoot,
+    },
+  );
   assert.equal(pack.code, 0, pack.stderr);
   const [{ filename }] = JSON.parse(pack.stdout);
-  const tarballPath = path.join(repoRoot, filename);
+  const tarballPath = path.join(tempDir, filename);
 
   await fs.mkdir(path.join(consumerDir, "node_modules", "as-test"), {
     recursive: true,
@@ -73,15 +74,11 @@ test("packed as-test compiles from a clean consumer without extra AssemblyScript
       "--exportRuntime",
       "--transform",
       "./node_modules/as-test/transform",
-      "--transform",
-      "./node_modules/json-as/transform",
     ],
     { cwd: consumerDir },
   );
   assert.equal(compile.code, 0, compile.stderr);
   assert.doesNotMatch(compile.stderr, /as-console|stringify|as-rainbow/);
-
-  await fs.rm(tarballPath, { force: true });
 });
 
 async function run(command, args, options) {
